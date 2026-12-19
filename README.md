@@ -1,0 +1,100 @@
+# Neural Networks Project
+
+This project trains and evaluates image-classification models on overhead scene imagery. It includes four standalone model scripts, a shared preprocessing module, the local dataset, saved model weights, and a notebook with earlier experimentation.
+
+The models predict one of 11 scene classes: `river`, `dense_residential`, `farmland`, `medium_residential`, `sparse_residential`, `storage_tanks`, `forest`, `harbor`, `beach`, `parking_lot`, or `baseball_field`.
+
+## Repository contents
+
+| File or directory | Purpose |
+| --- | --- |
+| [`preprocessing.py`](./preprocessing.py) | Shared dataset paths, class mappings, train/validation split, normalization, image dataset, and data-loader helpers |
+| [`CNN1.py`](./CNN1.py) | CNN1 training and inference |
+| [`SceneNetCode.py`](./SceneNetCode.py) | SceneNet residual CNN training, inference, and submission generation |
+| [`MSRFNetCode.py`](./MSRFNetCode.py) | MSRFNet v2 training and v3 model-soup/calibration workflows |
+| [`Hybrid ViT v3.py`](<./Hybrid ViT v3.py>) | Hybrid Vision Transformer v3 training, inference, and optional five-fold training |
+| [`Data/`](./Data/) | Training/test images and CSV metadata |
+| [`Model_Weights/`](./Model_Weights/) | Model checkpoints and saved probability arrays |
+| [`requirements.txt`](./requirements.txt) | Python package dependencies |
+| [`NN-Project.ipynb`](./NN-Project.ipynb) | Notebook-based experimentation |
+
+## Dataset layout
+
+The scripts expect the data to be laid out as follows:
+
+```text
+Data/
+├── data/                 # Labeled training images
+├── test/                 # Test images
+├── labels.csv            # image_id,label
+├── test.csv              # image_id
+└── sample_submission.csv # Example submission format
+```
+
+Image filenames are formed from `image_id` with a `.jpg` suffix when the ID does not already include one. The shared preprocessing module checks that the folders and CSV files exist before loading the dataset.
+
+By default, the labeled data is split into training and validation sets using a stratified 80/20 split with seed `42`. Images are resized to 256 × 256 and normalized with shared dataset statistics. Each model retains its own training-time augmentation; validation and test preprocessing is shared.
+
+## Setup
+
+Use a Python environment with compatible PyTorch and torchvision versions, then install the project dependencies:
+
+```bash
+python -m venv .venv
+```
+
+Activate the virtual environment and install requirements:
+
+```bash
+# Linux or macOS
+source .venv/bin/activate
+
+# Windows PowerShell
+# .venv\Scripts\Activate.ps1
+
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+The scripts select CUDA when it is available and otherwise run on CPU. For a CUDA-specific PyTorch setup, install a PyTorch/torchvision build compatible with the local CUDA environment.
+
+## Running a model
+
+Run a script from the repository root:
+
+```bash
+python CNN1.py
+python SceneNetCode.py
+python MSRFNetCode.py
+python "Hybrid ViT v3.py"
+```
+
+Dataset paths are resolved relative to the project files, so the scripts do not depend on Kaggle paths or the current working directory. `preprocessing.py` is imported by all four model scripts and should remain alongside them in the repository root.
+
+### Default behavior and checkpoints
+
+The scripts default to inference using the corresponding local checkpoint. Training and cross-validation are controlled by Boolean flags near the bottom of each script.
+
+| Script | Default checkpoint | Default outputs |
+| --- | --- | --- |
+| `CNN1.py` | `Model_Weights/CNN1/cnn1_best.pth` | Validation and test probability arrays in `Model_Weights/CNN1/` |
+| `SceneNetCode.py` | `Model_Weights/SceneNet/scenenet_best.pth` | Validation/test probability arrays in `Model_Weights/SceneNet/` and `submission_scenenet.csv` in the repository root |
+| `MSRFNetCode.py` | `Model_Weights/msrfnet versions/v3/msrfnet_v2_soup_256.pth` | Calibrated probability arrays under the v3 weights folder and `submission_msrfnet_calibrated.csv` in the repository root |
+| `Hybrid ViT v3.py` | `Model_Weights/ViT/vit_v3_hybrid_best.pth` | Validation and test probability arrays in `Model_Weights/ViT/` |
+
+If a required checkpoint is missing, the script reports its expected path. Inference processes the full validation and test sets and may take some time, particularly on CPU.
+
+To train a model, edit its training flag in the corresponding script. For example, `RUN_TRAINING_CNN1` in `CNN1.py`, `RUN_TRAINING_SCENENET` in `SceneNetCode.py`, and `RUN_VIT_V3_TRAINING` in `Hybrid ViT v3.py`. MSRFNet has separate flags for base training, evaluation, the model-soup training pipeline, and calibrated inference. The Hybrid ViT five-fold workflow is controlled separately by `RUN_VIT_V3_5FOLD`.
+
+## Shared preprocessing API
+
+`preprocessing.py` is the single source of truth for:
+
+- Project-relative dataset paths and required-file checks
+- Class names and label/index mappings
+- Reading `labels.csv` and `test.csv`
+- The reproducible stratified train/validation split
+- Image loading, resizing, normalization, and validation/test transforms
+- Standard and model-configurable data-loader creation
+
+Model scripts import these shared definitions and provide their own training augmentations and model-specific workflows.
