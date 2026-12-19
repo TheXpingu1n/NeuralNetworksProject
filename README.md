@@ -15,8 +15,56 @@ The models predict one of 11 scene classes: `river`, `dense_residential`, `farml
 | [`Hybrid ViT v3.py`](<./Hybrid ViT v3.py>) | Hybrid Vision Transformer v3 training, inference, and optional five-fold training |
 | [`Data/`](./Data/) | Training/test images and CSV metadata |
 | [`Model_Weights/`](./Model_Weights/) | Model checkpoints and saved probability arrays |
+| [`Models Diagrams/`](<./Models Diagrams/>) | Architecture and workflow illustrations grouped by model |
 | [`requirements.txt`](./requirements.txt) | Python package dependencies |
 | [`NN-Project.ipynb`](./NN-Project.ipynb) | Notebook-based experimentation |
+
+## Repository hierarchy
+
+```text
+NeuralNetworksProject/
+├── CNN1.py
+├── SceneNetCode.py
+├── MSRFNetCode.py
+├── Hybrid ViT v3.py
+├── preprocessing.py
+├── requirements.txt
+├── README.md
+├── NN-Project.ipynb
+├── generate.py
+├── Data/
+│   ├── data/
+│   ├── test/
+│   ├── labels.csv
+│   ├── test.csv
+│   └── sample_submission.csv
+├── Model_Weights/
+│   ├── CNN1/
+│   ├── SceneNet/
+│   ├── ViT/
+│   └── msrfnet versions/
+│       ├── v1/
+│       ├── v2/
+│       └── v3/
+└── Models Diagrams/
+    ├── CNN1 Illustrations/
+    ├── Hybrid ViT v3 (without finetuning) Illustration/
+    ├── MSRFNet Illustration/
+    └── SceneNet Illustration/
+```
+
+The four model scripts are standalone entry points. They import the shared preprocessing and use the local data and checkpoint folders. `NN-Project.ipynb` contains notebook experimentation; `generate.py` contains illustration-generation code. Dataset images, checkpoint files, and diagrams are kept in their respective folders rather than mixed with model source files.
+
+## Illustrations
+
+Model diagrams are collected in [`Models Diagrams/`](<./Models Diagrams/>) and separated by architecture:
+
+- [`CNN1 Illustrations/`](<./Models Diagrams/CNN1 Illustrations/>) shows the full CNN1 architecture and details of its convolution blocks, pooling, flattening, and classification head.
+- [`Hybrid ViT v3 (without finetuning) Illustration/`](<./Models Diagrams/Hybrid ViT v3 (without finetuning) Illustration/>) covers the ViT v3 architecture and its residual, patch-embedding, attention, encoder, and classification components.
+- [`MSRFNet Illustration/`](<./Models Diagrams/MSRFNet Illustration/>) includes the overall architecture, stem, residual stages, multiscale neck, classifier, and v2/v3 training and inference workflows. It also contains an [interactive architecture and defense-study explorer](<./Models Diagrams/MSRFNet Illustration/msrfnet_architecture_defense_explorer (1).html>).
+- [`SceneNet Illustration/`](<./Models Diagrams/SceneNet Illustration/>) illustrates the SceneNet architecture, stem, residual blocks, classifier head, and training/TTA pipeline.
+
+Most architecture diagrams are SVG files; the illustration folders also contain PNG previews.
 
 ## Dataset layout
 
