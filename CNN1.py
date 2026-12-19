@@ -1,16 +1,49 @@
 # ==============================================================================
-# CNN1 — complete modified notebook implementation
+# CNN1 — standalone training and inference script
 # ==============================================================================
-# Run this after the notebook setup cells that define:
-# CLASSES, DEVICE, enhanced_train_loader, val_loader, test_loader,
-# and extract_8x_tta_probs()
-# ==============================================================================
+import random
 
 import numpy as np
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
+from torchvision import transforms
 from tqdm import tqdm
+
+from preprocessing import (
+    BATCH_SIZE,
+    CLASSES,
+    IMG_SIZE,
+    NUM_WORKERS,
+    PROJECT_DIR,
+    SEED,
+    TRAIN_DIR,
+    create_data_loaders,
+    create_loader,
+    dataset_mean,
+    dataset_std,
+    train_df,
+    val_transform,
+)
+
+random.seed(SEED)
+np.random.seed(SEED)
+torch.manual_seed(SEED)
+torch.cuda.manual_seed_all(SEED)
+
+DEVICE = torch.device(
+    "cuda" if torch.cuda.is_available() else "cpu"
+)
+MODEL_DIR = PROJECT_DIR / "Model_Weights" / "CNN1"
+CHECKPOINT_PATH = MODEL_DIR / "cnn1_best.pth"
+VAL_PROBS_PATH = MODEL_DIR / "cnn1_val_probs.npy"
+TEST_PROBS_PATH = MODEL_DIR / "cnn1_test_probs.npy"
+
+use_pin_memory = DEVICE.type == "cuda"
+train_loader, val_loader, test_loader = create_data_loaders(
+    val_transform,
+    pin_memory=use_pin_memory,
+    shuffle_train=False,
+)
 
 # --------------------------------------------------------------------------
 # CNN1 architecture
@@ -242,18 +275,14 @@ enhanced_train_transform = transforms.Compose([
     ),
 ])
 
-enhanced_train_dataset = OverheadDataset(
-    dataframe=train_df,
-    image_dir=TRAIN_DIR,
-    transform=enhanced_train_transform,
-)
-
-enhanced_train_loader = DataLoader(
-    enhanced_train_dataset,
-    batch_size=32,
+enhanced_train_loader = create_loader(
+    train_df,
+    TRAIN_DIR,
+    enhanced_train_transform,
+    batch_size=BATCH_SIZE,
     shuffle=True,
     num_workers=NUM_WORKERS,
-    pin_memory=(DEVICE.type == "cuda"),
+    pin_memory=use_pin_memory,
     drop_last=True,
 )
 
@@ -554,7 +583,7 @@ def train_cnn1(
 
             torch.save(
                 model.state_dict(),
-                "cnn1_best.pth",
+                CHECKPOINT_PATH,
             )
         else:
             patience_counter += 1
@@ -575,10 +604,10 @@ def train_cnn1(
 
 
 # --------------------------------------------------------------------------
-# Training control flag
-# Set to True to train CNN1, load its best checkpoint, and save TTA outputs.
+# Run controls. Training is opt-in; inference uses the saved checkpoint.
 # --------------------------------------------------------------------------
 RUN_TRAINING_CNN1 = False
+RUN_INFERENCE_CNN1 = True
 
 if RUN_TRAINING_CNN1:
     cnn1_model = CNN1(
@@ -594,9 +623,20 @@ if RUN_TRAINING_CNN1:
         lr=1e-3,
     )
 
+if RUN_INFERENCE_CNN1:
+    if not CHECKPOINT_PATH.is_file():
+        raise FileNotFoundError(
+            f"CNN1 checkpoint not found: {CHECKPOINT_PATH}"
+        )
+
+    if not RUN_TRAINING_CNN1:
+        cnn1_model = CNN1(
+            num_classes=len(CLASSES)
+        ).to(DEVICE)
+
     cnn1_model.load_state_dict(
         torch.load(
-            "cnn1_best.pth",
+            CHECKPOINT_PATH,
             map_location=DEVICE,
             weights_only=True,
         )
@@ -635,11 +675,11 @@ if RUN_TRAINING_CNN1:
     )
 
     np.save(
-        "cnn1_val_probs.npy",
+        VAL_PROBS_PATH,
         cnn1_val_probs,
     )
 
     np.save(
-        "cnn1_test_probs.npy",
+        TEST_PROBS_PATH,
         cnn1_test_probs,
     )

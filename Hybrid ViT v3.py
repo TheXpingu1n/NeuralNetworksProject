@@ -1,25 +1,40 @@
 # ==============================================================================
-# Hybrid Vision Transformer v3
-# Extracted from the notebook; excludes later finetuning and post-v3 modifications.
+# Hybrid Vision Transformer v3 — standalone local pipeline
 # ==============================================================================
-import os
 import gc
 import random
+
 import numpy as np
-import pandas as np
-import pandas as pd
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from PIL import Image
-from torch.utils.data import Dataset, DataLoader
+from torch.utils.data import DataLoader
 from torchvision import transforms
-from sklearn.model_selection import train_test_split, StratifiedKFold
+from sklearn.model_selection import StratifiedKFold
+
+from preprocessing import (
+    BATCH_SIZE,
+    CLASSES,
+    IMG_SIZE,
+    NUM_WORKERS,
+    PROJECT_DIR,
+    SEED,
+    TRAIN_DIR,
+    OverheadDataset,
+    class_to_idx,
+    create_data_loaders,
+    create_loader,
+    dataset_mean,
+    dataset_std,
+    labels_df,
+    test_df,
+    train_df,
+    val_transform,
+)
 
 # --------------------------------------------------------------------------
 # Reproducibility and device
 # --------------------------------------------------------------------------
-SEED = 42
 random.seed(SEED)
 np.random.seed(SEED)
 torch.manual_seed(SEED)
@@ -32,150 +47,22 @@ DEVICE = torch.device(
 print("Using device:", DEVICE)
 
 # --------------------------------------------------------------------------
-# Dataset paths
+# Model paths
 # --------------------------------------------------------------------------
-DATA_DIR = None
-
-for root, dirs, files in os.walk(
-    "/kaggle/input",
-    followlinks=True,
-):
-    if "labels.csv" in files:
-        DATA_DIR = root
-        break
-
-if DATA_DIR is None:
-    possible_paths = [
-        "/kaggle/input/fcis-2026-nn-top-view-scene-classification/Data",
-        "/kaggle/input/datasets/azadmohammed/fcis-2026-nn-top-view-scene-classification/Data",
-        "/kaggle/input/fcis-2026-nn-top-view-scene-classification",
-    ]
-
-    for path in possible_paths:
-        if os.path.exists(
-            os.path.join(path, "labels.csv")
-        ):
-            DATA_DIR = path
-            break
-
-if DATA_DIR is None:
-    raise FileNotFoundError(
-        "labels.csv was not found."
-    )
-
-TRAIN_DIR = os.path.join(DATA_DIR, "data")
-TEST_DIR = os.path.join(DATA_DIR, "test")
-LABELS_FILE = os.path.join(DATA_DIR, "labels.csv")
-TEST_FILE = os.path.join(DATA_DIR, "test.csv")
-
-IMG_SIZE = 256
-BATCH_SIZE = 32
-NUM_WORKERS = 2
-
-labels_df = pd.read_csv(LABELS_FILE)
-test_df = pd.read_csv(TEST_FILE)
-
-# --------------------------------------------------------------------------
-# Dataset split and class mapping
-# --------------------------------------------------------------------------
-train_df, val_df = train_test_split(
-    labels_df,
-    test_size=0.20,
-    random_state=SEED,
-    stratify=labels_df["label"],
+MODEL_WEIGHTS_DIR = PROJECT_DIR / "Model_Weights" / "ViT"
+VIT_V3_CHECKPOINT = MODEL_WEIGHTS_DIR / "vit_v3_hybrid_best.pth"
+VIT_V3_VAL_PROBS_PATH = (
+    MODEL_WEIGHTS_DIR / "val_probs_vit_v3_hybrid_tta.npy"
 )
-
-train_df = train_df.reset_index(drop=True)
-val_df = val_df.reset_index(drop=True)
-
-CLASSES = [
-    "river",
-    "dense_residential",
-    "farmland",
-    "medium_residential",
-    "sparse_residential",
-    "storage_tanks",
-    "forest",
-    "harbor",
-    "beach",
-    "parking_lot",
-    "baseball_field",
-]
-
-class_to_idx = {
-    class_name: index
-    for index, class_name in enumerate(CLASSES)
-}
-
-idx_to_class = {
-    index: class_name
-    for class_name, index in class_to_idx.items()
-}
-
-# --------------------------------------------------------------------------
-# Dataset object
-# --------------------------------------------------------------------------
-class OverheadDataset(Dataset):
-    def __init__(
-        self,
-        dataframe,
-        image_dir,
-        transform=None,
-        is_test=False,
-    ):
-        self.dataframe = dataframe.reset_index(
-            drop=True
-        )
-        self.image_dir = image_dir
-        self.transform = transform
-        self.is_test = is_test
-
-    def __len__(self):
-        return len(self.dataframe)
-
-    def __getitem__(self, index):
-        row = self.dataframe.iloc[index]
-        image_id = str(row["image_id"])
-
-        filename = (
-            image_id
-            if image_id.endswith(".jpg")
-            else f"{image_id}.jpg"
-        )
-
-        image_path = os.path.join(
-            self.image_dir,
-            filename,
-        )
-
-        image = Image.open(
-            image_path
-        ).convert("RGB")
-
-        if self.transform:
-            image = self.transform(image)
-
-        if self.is_test:
-            return image, image_id
-
-        label = class_to_idx[row["label"]]
-        return image, label
-
-# --------------------------------------------------------------------------
-# Dataset normalization statistics
-# --------------------------------------------------------------------------
-dataset_mean = torch.tensor([
-    0.3552861213684082,
-    0.3759264051914215,
-    0.3317086696624756,
-])
-
-dataset_std = torch.tensor([
-    0.19607725739479065,
-    0.1796567738056183,
-    0.17832298576831818,
-])
-
+VIT_V3_TEST_PROBS_PATH = (
+    MODEL_WEIGHTS_DIR / "test_probs_vit_v3_hybrid_tta.npy"
+)
+VIT_V3_OOF_PROBS_PATH = (
+    MODEL_WEIGHTS_DIR / "oof_probs_vit_v3_hybrid_tta.npy"
+)
+VIT_V3_FIVEFOLD_TEST_PROBS_PATH = (
+    MODEL_WEIGHTS_DIR / "test_probs_vit_v3_hybrid_5fold_tta.npy"
+)
 # Standard image augmentation for the ViT.
 train_transform = transforms.Compose([
     transforms.RandomResizedCrop(
@@ -229,78 +116,23 @@ enhanced_train_transform = transforms.Compose([
     ),
 ])
 
-# Validation and test images receive only resizing and normalization.
-val_transform = transforms.Compose([
-    transforms.Resize(
-        (IMG_SIZE, IMG_SIZE)
-    ),
-    transforms.ToTensor(),
-    transforms.Normalize(
-        mean=dataset_mean,
-        std=dataset_std,
-    ),
-])
-
 # --------------------------------------------------------------------------
 # Standard train, validation and test loaders
 # --------------------------------------------------------------------------
-train_dataset = OverheadDataset(
-    dataframe=train_df,
-    image_dir=TRAIN_DIR,
-    transform=train_transform,
-)
-
-val_dataset = OverheadDataset(
-    dataframe=val_df,
-    image_dir=TRAIN_DIR,
-    transform=val_transform,
-)
-
-test_dataset = OverheadDataset(
-    dataframe=test_df,
-    image_dir=TEST_DIR,
-    transform=val_transform,
-    is_test=True,
-)
-
 use_pin_memory = (
     DEVICE.type == "cuda"
 )
-
-train_loader = DataLoader(
-    train_dataset,
-    batch_size=BATCH_SIZE,
-    shuffle=True,
-    num_workers=NUM_WORKERS,
-    pin_memory=use_pin_memory,
-)
-
-val_loader = DataLoader(
-    val_dataset,
-    batch_size=BATCH_SIZE,
-    shuffle=False,
-    num_workers=NUM_WORKERS,
-    pin_memory=use_pin_memory,
-)
-
-test_loader = DataLoader(
-    test_dataset,
-    batch_size=BATCH_SIZE,
-    shuffle=False,
-    num_workers=NUM_WORKERS,
+train_loader, val_loader, test_loader = create_data_loaders(
+    train_transform,
     pin_memory=use_pin_memory,
 )
 
 # Enhanced training loader used by ViT v3.
-enhanced_train_dataset = OverheadDataset(
-    dataframe=train_df,
-    image_dir=TRAIN_DIR,
-    transform=enhanced_train_transform,
-)
-
-enhanced_train_loader = DataLoader(
-    enhanced_train_dataset,
-    batch_size=32,
+enhanced_train_loader = create_loader(
+    train_df,
+    TRAIN_DIR,
+    enhanced_train_transform,
+    batch_size=BATCH_SIZE,
     shuffle=True,
     num_workers=NUM_WORKERS,
     pin_memory=use_pin_memory,
@@ -1032,6 +864,7 @@ def extract_8x_tta_probs(
 # Original Hybrid ViT v3 single-model training
 # --------------------------------------------------------------------------
 RUN_VIT_V3_TRAINING = False
+RUN_VIT_V3_INFERENCE = True
 
 if RUN_VIT_V3_TRAINING:
     vit_model = VisionTransformerModel(
@@ -1079,9 +912,7 @@ if RUN_VIT_V3_TRAINING:
     )
 
     best_validation_accuracy = 0.0
-    best_checkpoint = (
-        "vit_v3_hybrid_best.pt"
-    )
+    best_checkpoint = VIT_V3_CHECKPOINT
 
     for epoch in range(1, 61):
         vit_model.train()
@@ -1306,14 +1137,68 @@ if RUN_VIT_V3_TRAINING:
     )
 
     np.save(
-        "val_probs_vit_v3_hybrid_tta.npy",
+        VIT_V3_VAL_PROBS_PATH,
         val_probs,
     )
 
     np.save(
-        "test_probs_vit_v3_hybrid_tta.npy",
+        VIT_V3_TEST_PROBS_PATH,
         test_probs,
     )
+
+# --------------------------------------------------------------------------
+# Run inference using the existing Hybrid ViT v3 checkpoint.
+# --------------------------------------------------------------------------
+if RUN_VIT_V3_INFERENCE and not RUN_VIT_V3_TRAINING:
+    if not VIT_V3_CHECKPOINT.is_file():
+        raise FileNotFoundError(
+            f"Hybrid ViT v3 checkpoint not found: {VIT_V3_CHECKPOINT}"
+        )
+
+    vit_model = VisionTransformerModel(
+        img_size=IMG_SIZE,
+        patch_size=16,
+        in_channels=3,
+        num_classes=len(CLASSES),
+        embed_dim=384,
+        depth=6,
+        num_heads=6,
+        mlp_ratio=4.0,
+        drop_rate=0.1,
+        drop_path_rate=0.15,
+    ).to(DEVICE)
+    vit_model.load_state_dict(
+        torch.load(
+            VIT_V3_CHECKPOINT,
+            map_location=DEVICE,
+            weights_only=True,
+        )
+    )
+    vit_model.eval()
+
+    val_probs, val_targets = extract_8x_tta_probs(
+        vit_model,
+        val_loader,
+        len(CLASSES),
+        DEVICE,
+        is_test=False,
+    )
+    test_probs, _ = extract_8x_tta_probs(
+        vit_model,
+        test_loader,
+        len(CLASSES),
+        DEVICE,
+        is_test=True,
+    )
+    val_accuracy = (
+        val_probs.argmax(axis=1) == val_targets
+    ).mean()
+    print(
+        "Hybrid ViT v3 8x TTA Val Acc:"
+        f" {val_accuracy * 100:.2f}%"
+    )
+    np.save(VIT_V3_VAL_PROBS_PATH, val_probs)
+    np.save(VIT_V3_TEST_PROBS_PATH, test_probs)
 
 # --------------------------------------------------------------------------
 # Hybrid ViT v3 five-fold cross-validation
@@ -1488,8 +1373,8 @@ if RUN_VIT_V3_5FOLD:
         best_validation_accuracy = 0.0
 
         best_weights_path = (
-            f"vit_v3_hybrid_fold"
-            f"{fold}_best.pt"
+            MODEL_WEIGHTS_DIR
+            / f"vit_v3_hybrid_fold{fold}_best.pt"
         )
 
         for epoch in range(
@@ -1784,11 +1669,11 @@ if RUN_VIT_V3_5FOLD:
     )
 
     np.save(
-        "oof_probs_vit_v3_hybrid_tta.npy",
+        VIT_V3_OOF_PROBS_PATH,
         oof_probs,
     )
 
     np.save(
-        "test_probs_vit_v3_hybrid_5fold_tta.npy",
+        VIT_V3_FIVEFOLD_TEST_PROBS_PATH,
         test_probs_folds,
     )

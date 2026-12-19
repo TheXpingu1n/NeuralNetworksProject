@@ -1,12 +1,63 @@
-# ==============================================================================
-# SceneNet — complete notebook implementation
-# ==============================================================================
-# Requirements already provided by earlier notebook cells:
-# os, np, pd, torch, nn, transforms, DataLoader, OverheadDataset,
-# CLASSES, DEVICE, train_df, val_df, test_df, TRAIN_DIR, TEST_DIR,
-# IMG_SIZE, NUM_WORKERS, dataset_mean, dataset_std, train_loader,
-# val_loader, test_loader
-# ==============================================================================
+"""Standalone SceneNet training and inference script."""
+
+import random
+
+import numpy as np
+import pandas as pd
+import torch
+import torch.nn as nn
+from torchvision import transforms
+
+from preprocessing import (
+    BATCH_SIZE,
+    CLASSES,
+    IMG_SIZE,
+    NUM_WORKERS,
+    PROJECT_DIR,
+    SEED,
+    TEST_DIR,
+    TRAIN_DIR,
+    create_loader,
+    dataset_mean,
+    dataset_std,
+    idx_to_class,
+    test_df,
+    train_df,
+    val_df,
+    val_transform,
+)
+
+random.seed(SEED)
+np.random.seed(SEED)
+torch.manual_seed(SEED)
+torch.cuda.manual_seed_all(SEED)
+
+DEVICE = torch.device(
+    "cuda" if torch.cuda.is_available() else "cpu"
+)
+MODEL_DIR = PROJECT_DIR / "Model_Weights" / "SceneNet"
+CHECKPOINT_PATH = MODEL_DIR / "scenenet_best.pth"
+VAL_PROBS_PATH = MODEL_DIR / "scenenet_val_probs.npy"
+TEST_PROBS_PATH = MODEL_DIR / "scenenet_test_probs.npy"
+use_pin_memory = DEVICE.type == "cuda"
+SUBMISSION_PATH = PROJECT_DIR / "submission_scenenet.csv"
+val_loader = create_loader(
+    val_df,
+    TRAIN_DIR,
+    val_transform,
+    batch_size=BATCH_SIZE,
+    num_workers=NUM_WORKERS,
+    pin_memory=use_pin_memory,
+)
+test_loader = create_loader(
+    test_df,
+    TEST_DIR,
+    val_transform,
+    batch_size=BATCH_SIZE,
+    num_workers=NUM_WORKERS,
+    pin_memory=use_pin_memory,
+    is_test=True,
+)
 
 # --------------------------------------------------------------------------
 # Stem block
@@ -313,15 +364,11 @@ enhanced_train_transform = transforms.Compose([
     ),
 ])
 
-enhanced_train_dataset = OverheadDataset(
-    dataframe=train_df,
-    image_dir=TRAIN_DIR,
-    transform=enhanced_train_transform,
-)
-
-enhanced_train_loader = DataLoader(
-    enhanced_train_dataset,
-    batch_size=32,
+enhanced_train_loader = create_loader(
+    train_df,
+    TRAIN_DIR,
+    enhanced_train_transform,
+    batch_size=BATCH_SIZE,
     shuffle=True,
     num_workers=NUM_WORKERS,
     pin_memory=(DEVICE.type == "cuda"),
@@ -422,6 +469,8 @@ def extract_8x_tta_probs(
 # Set RUN_TRAINING_SCENENET to True to perform training.
 # --------------------------------------------------------------------------
 RUN_TRAINING_SCENENET = False
+RUN_INFERENCE_SCENENET = True
+SCENENET_BEST_PATH = CHECKPOINT_PATH
 
 SCENENET_HPARAMS = {
     "epochs": 60,
@@ -478,8 +527,6 @@ if RUN_TRAINING_SCENENET:
 
     best_scenenet_acc = 0.0
     epochs_no_improve = 0
-    SCENENET_BEST_PATH = "scenenet_best.pth"
-
     # ----------------------------------------------------------------------
     # Training and validation loop
     # ----------------------------------------------------------------------
@@ -704,52 +751,81 @@ if RUN_TRAINING_SCENENET:
 
     # Persist probability arrays for later ensemble/submission steps.
     np.save(
-        "scenenet_val_probs.npy",
+        VAL_PROBS_PATH,
         scenenet_val_probs,
     )
     np.save(
-        "scenenet_test_probs.npy",
+        TEST_PROBS_PATH,
         scenenet_test_probs,
     )
 
 
 # --------------------------------------------------------------------------
+# Run inference using the existing SceneNet checkpoint.
+# --------------------------------------------------------------------------
+if RUN_INFERENCE_SCENENET and not RUN_TRAINING_SCENENET:
+    if not CHECKPOINT_PATH.is_file():
+        raise FileNotFoundError(
+            f"SceneNet checkpoint not found: {CHECKPOINT_PATH}"
+        )
+
+    scenenet_model = SceneNet(
+        num_classes=len(CLASSES),
+        dropout=SCENENET_HPARAMS["dropout"],
+    ).to(DEVICE)
+    scenenet_model.load_state_dict(
+        torch.load(
+            CHECKPOINT_PATH,
+            map_location=DEVICE,
+            weights_only=True,
+        )
+    )
+
+    scenenet_val_probs, scenenet_val_targets = (
+        extract_8x_tta_probs(
+            scenenet_model,
+            val_loader,
+            len(CLASSES),
+            DEVICE,
+            is_test=False,
+        )
+    )
+    scenenet_test_probs, _ = extract_8x_tta_probs(
+        scenenet_model,
+        test_loader,
+        len(CLASSES),
+        DEVICE,
+        is_test=True,
+    )
+    scenenet_val_accuracy = (
+        scenenet_val_probs.argmax(axis=1)
+        == scenenet_val_targets
+    ).mean()
+    print(
+        "SceneNet 8x TTA Val Acc:"
+        f" {scenenet_val_accuracy * 100:.2f}%"
+    )
+    np.save(VAL_PROBS_PATH, scenenet_val_probs)
+    np.save(TEST_PROBS_PATH, scenenet_test_probs)
+
+
+# --------------------------------------------------------------------------
 # Submission generation
 # --------------------------------------------------------------------------
-if RUN_TRAINING_SCENENET:
-    # Keep the class order identical to the notebook label mapping.
-    CLASSES = [
-        "river",
-        "dense_residential",
-        "farmland",
-        "medium_residential",
-        "sparse_residential",
-        "storage_tanks",
-        "forest",
-        "harbor",
-        "beach",
-        "parking_lot",
-        "baseball_field",
-    ]
-
-    idx_to_class = {
-        index: class_name
-        for index, class_name
-        in enumerate(CLASSES)
-    }
-
-    assert os.path.exists(
-        "scenenet_test_probs.npy"
-    ), "scenenet_test_probs.npy not found!"
+if RUN_TRAINING_SCENENET or RUN_INFERENCE_SCENENET:
+    if not TEST_PROBS_PATH.is_file():
+        raise FileNotFoundError(
+            f"SceneNet test probabilities not found: {TEST_PROBS_PATH}"
+        )
 
     scenenet_test_probs = np.load(
-        "scenenet_test_probs.npy"
+        TEST_PROBS_PATH
     )
 
     # Recalculate validation accuracy from the saved probability array.
-    if os.path.exists("scenenet_val_probs.npy"):
+    if VAL_PROBS_PATH.is_file():
         scenenet_val_probs = np.load(
-            "scenenet_val_probs.npy"
+            VAL_PROBS_PATH
         )
 
         val_targets = (
@@ -829,7 +905,7 @@ if RUN_TRAINING_SCENENET:
     })
 
     submission_scenenet.to_csv(
-        "submission_scenenet.csv",
+        SUBMISSION_PATH,
         index=False,
     )
 

@@ -1,32 +1,41 @@
 # ==============================================================================
-# MSRFNet — complete notebook pipeline
-# Includes the original model and the later model-soup/calibration modifications.
+# MSRFNet — standalone local pipeline
+# Includes the v2 training and v3 model-soup/calibration workflows.
 # ==============================================================================
 
 # --------------------------------------------------------------------------
 # Imports and reproducibility
 # --------------------------------------------------------------------------
-import os
 import random
 
 import numpy as np
 import pandas as pd
-from PIL import Image
 from scipy.optimize import minimize
 from scipy.special import softmax
-from sklearn.model_selection import train_test_split
 from sklearn.metrics import classification_report, confusion_matrix
 from torch.optim.swa_utils import AveragedModel, update_bn
-from torch.utils.data import Dataset, DataLoader
 from torchvision import transforms
-from tqdm import tqdm
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from preprocessing import (
+    CLASSES,
+    DATA_DIR,
+    IMG_SIZE,
+    PROJECT_DIR,
+    SEED,
+    class_to_idx,
+    create_data_loaders,
+    dataset_mean,
+    dataset_std,
+    idx_to_class,
+    test_df,
+    train_df,
+    val_df,
+)
 
-SEED = 42
 random.seed(SEED)
 np.random.seed(SEED)
 torch.manual_seed(SEED)
@@ -40,93 +49,30 @@ print("Using device:", DEVICE)
 
 # --------------------------------------------------------------------------
 # Dataset paths and basic settings
-# Finds the Kaggle dataset containing labels.csv.
-# If running outside Kaggle, set DATA_DIR to your data folder manually.
 # --------------------------------------------------------------------------
-DATA_DIR = None
-
-for root, dirs, files in os.walk(
-    "/kaggle/input",
-    followlinks=True,
-):
-    if "labels.csv" in files:
-        DATA_DIR = root
-        break
-
-if DATA_DIR is None:
-    possible_paths = [
-        "/kaggle/input/fcis-2026-nn-top-view-scene-classification/Data",
-        "/kaggle/input/datasets/azadmohammed/fcis-2026-nn-top-view-scene-classification/Data",
-        "/kaggle/input/fcis-2026-nn-top-view-scene-classification",
-    ]
-
-    for path in possible_paths:
-        if os.path.exists(
-            os.path.join(path, "labels.csv")
-        ):
-            DATA_DIR = path
-            break
-
-if DATA_DIR is None:
-    raise FileNotFoundError(
-        "labels.csv was not found. Set DATA_DIR to the dataset folder."
-    )
-
-TRAIN_DIR = os.path.join(DATA_DIR, "data")
-TEST_DIR = os.path.join(DATA_DIR, "test")
-LABELS_FILE = os.path.join(DATA_DIR, "labels.csv")
-TEST_FILE = os.path.join(DATA_DIR, "test.csv")
-
-IMG_SIZE = 256
-BATCH_SIZE = 32
-NUM_WORKERS = 2
-
-print("Detected DATA_DIR:", DATA_DIR)
-print("Train folder:", os.path.exists(TRAIN_DIR))
-print("Test folder:", os.path.exists(TEST_DIR))
-print("labels.csv:", os.path.exists(LABELS_FILE))
-print("test.csv:", os.path.exists(TEST_FILE))
-
-
-# --------------------------------------------------------------------------
-# Load labels, test metadata, train/validation split, and label mappings
-# --------------------------------------------------------------------------
-labels_df = pd.read_csv(LABELS_FILE)
-test_df = pd.read_csv(TEST_FILE)
-
-train_df, val_df = train_test_split(
-    labels_df,
-    test_size=0.20,
-    random_state=SEED,
-    stratify=labels_df["label"],
+MODEL_WEIGHTS_DIR = (
+    PROJECT_DIR / "Model_Weights" / "msrfnet versions"
+)
+V2_WEIGHTS_DIR = MODEL_WEIGHTS_DIR / "v2"
+V3_WEIGHTS_DIR = MODEL_WEIGHTS_DIR / "v3"
+V2_VAL_PROBS_PATH = (
+    V2_WEIGHTS_DIR / "msrfnet_v2_256_val_probs.npy"
+)
+V2_TEST_PROBS_PATH = (
+    V2_WEIGHTS_DIR / "msrfnet_v2_256_probs.npy"
+)
+CALIBRATED_VAL_PROBS_PATH = (
+    V3_WEIGHTS_DIR / "msrfnet_v2_calibrated_val_probs.npy"
+)
+CALIBRATED_TEST_PROBS_PATH = (
+    V3_WEIGHTS_DIR / "msrfnet_v2_calibrated_test_probs.npy"
+)
+SUBMISSION_PATH = (
+    PROJECT_DIR / "submission_msrfnet_calibrated.csv"
 )
 
-train_df = train_df.reset_index(drop=True)
-val_df = val_df.reset_index(drop=True)
+print("Using dataset directory:", DATA_DIR)
 
-CLASSES = [
-    "river",
-    "dense_residential",
-    "farmland",
-    "medium_residential",
-    "sparse_residential",
-    "storage_tanks",
-    "forest",
-    "harbor",
-    "beach",
-    "parking_lot",
-    "baseball_field",
-]
-
-class_to_idx = {
-    class_name: index
-    for index, class_name in enumerate(CLASSES)
-}
-
-idx_to_class = {
-    index: class_name
-    for class_name, index in class_to_idx.items()
-}
 
 print("Training samples:", len(train_df))
 print("Validation samples:", len(val_df))
@@ -135,73 +81,8 @@ print("Class mapping:", class_to_idx)
 
 
 # --------------------------------------------------------------------------
-# Dataset class
-# Loads an image and returns its integer label, or its ID for test data.
+# Model-specific training augmentation
 # --------------------------------------------------------------------------
-class OverheadDataset(Dataset):
-    def __init__(
-        self,
-        dataframe,
-        image_dir,
-        transform=None,
-        is_test=False,
-    ):
-        self.dataframe = dataframe.reset_index(
-            drop=True
-        )
-        self.image_dir = image_dir
-        self.transform = transform
-        self.is_test = is_test
-
-    def __len__(self):
-        return len(self.dataframe)
-
-    def __getitem__(self, index):
-        row = self.dataframe.iloc[index]
-        image_id = str(row["image_id"])
-
-        filename = (
-            image_id
-            if image_id.endswith(".jpg")
-            else f"{image_id}.jpg"
-        )
-
-        image_path = os.path.join(
-            self.image_dir,
-            filename,
-        )
-
-        image = Image.open(
-            image_path
-        ).convert("RGB")
-
-        if self.transform is not None:
-            image = self.transform(image)
-
-        if self.is_test:
-            return image, image_id
-
-        label = class_to_idx[row["label"]]
-        return image, label
-
-
-# --------------------------------------------------------------------------
-# Image normalization and transforms
-# Training uses random crops, flips, rotation, and mild color jitter.
-# Validation/test use deterministic resize and normalization.
-# --------------------------------------------------------------------------
-dataset_mean = torch.tensor([
-    0.3552861213684082,
-    0.3759264051914215,
-    0.3317086696624756,
-])
-
-dataset_std = torch.tensor([
-    0.19607725739479065,
-    0.1796567738056183,
-    0.17832298576831818,
-])
-
 train_transform = transforms.Compose([
     transforms.RandomResizedCrop(
         IMG_SIZE,
@@ -224,59 +105,9 @@ train_transform = transforms.Compose([
     ),
 ])
 
-val_transform = transforms.Compose([
-    transforms.Resize(
-        (IMG_SIZE, IMG_SIZE)
-    ),
-    transforms.ToTensor(),
-    transforms.Normalize(
-        mean=dataset_mean,
-        std=dataset_std,
-    ),
-])
-
-train_dataset = OverheadDataset(
-    dataframe=train_df,
-    image_dir=TRAIN_DIR,
-    transform=train_transform,
-)
-
-val_dataset = OverheadDataset(
-    dataframe=val_df,
-    image_dir=TRAIN_DIR,
-    transform=val_transform,
-)
-
-test_dataset = OverheadDataset(
-    dataframe=test_df,
-    image_dir=TEST_DIR,
-    transform=val_transform,
-    is_test=True,
-)
-
 use_pin_memory = DEVICE.type == "cuda"
-
-train_loader = DataLoader(
-    train_dataset,
-    batch_size=BATCH_SIZE,
-    shuffle=True,
-    num_workers=NUM_WORKERS,
-    pin_memory=use_pin_memory,
-)
-
-val_loader = DataLoader(
-    val_dataset,
-    batch_size=BATCH_SIZE,
-    shuffle=False,
-    num_workers=NUM_WORKERS,
-    pin_memory=use_pin_memory,
-)
-
-test_loader = DataLoader(
-    test_dataset,
-    batch_size=BATCH_SIZE,
-    shuffle=False,
-    num_workers=NUM_WORKERS,
+train_loader, val_loader, test_loader = create_data_loaders(
+    train_transform,
     pin_memory=use_pin_memory,
 )
 
@@ -863,7 +694,9 @@ def validate_one_epoch(
 RUN_BASE_TRAINING = False
 
 EPOCHS = 80
-BASE_CHECKPOINT = "best_msrfnet_v2_256.pth"
+BASE_CHECKPOINT = (
+    V2_WEIGHTS_DIR / "best_msrfnet_v2_256.pth"
+)
 
 if RUN_BASE_TRAINING:
     model = MSRFNet(
@@ -1126,11 +959,11 @@ if RUN_8X_EVALUATION:
         )
 
     np.save(
-        "msrfnet_v2_256_val_probs.npy",
+        V2_VAL_PROBS_PATH,
         val_probs,
     )
     np.save(
-        "msrfnet_v2_256_probs.npy",
+        V2_TEST_PROBS_PATH,
         test_probs,
     )
 
@@ -1141,13 +974,14 @@ if RUN_8X_EVALUATION:
 # the weights using Stochastic Weight Averaging.
 # --------------------------------------------------------------------------
 RUN_MODEL_SOUP_PIPELINE = False
+RUN_CALIBRATED_INFERENCE = True
 
 # Change this path if using a checkpoint stored elsewhere.
 BASE_WEIGHTS = BASE_CHECKPOINT
-SOUP_WEIGHTS = "msrfnet_v2_soup_256.pth"
+SOUP_WEIGHTS = V3_WEIGHTS_DIR / "msrfnet_v2_soup_256.pth"
 
 if RUN_MODEL_SOUP_PIPELINE:
-    if not os.path.exists(BASE_WEIGHTS):
+    if not BASE_WEIGHTS.is_file():
         raise FileNotFoundError(
             f"Base checkpoint not found: {BASE_WEIGHTS}"
         )
@@ -1332,8 +1166,8 @@ def predict_16x_multiscale_logits(
 # Loads the model-soup checkpoint, performs 16-view TTA, then calibrates
 # validation/test probabilities using temperature scaling and class weights.
 # --------------------------------------------------------------------------
-if RUN_MODEL_SOUP_PIPELINE:
-    if not os.path.exists(SOUP_WEIGHTS):
+if RUN_CALIBRATED_INFERENCE:
+    if not SOUP_WEIGHTS.is_file():
         raise FileNotFoundError(
             f"Model-soup checkpoint not found: {SOUP_WEIGHTS}"
         )
@@ -1509,11 +1343,11 @@ if RUN_MODEL_SOUP_PIPELINE:
 
     # Save the calibrated arrays for later use or ensembling.
     np.save(
-        "msrfnet_v2_calibrated_val_probs.npy",
+        CALIBRATED_VAL_PROBS_PATH,
         final_val_probs,
     )
     np.save(
-        "msrfnet_v2_calibrated_test_probs.npy",
+        CALIBRATED_TEST_PROBS_PATH,
         final_test_probs,
     )
 
@@ -1529,7 +1363,7 @@ if RUN_MODEL_SOUP_PIPELINE:
     })
 
     submission.to_csv(
-        "submission_msrfnet_calibrated.csv",
+        SUBMISSION_PATH,
         index=False,
     )
 
