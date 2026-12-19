@@ -6,3 +6,6 @@ scipy
 torch
 torchvision
 tqdm
+datasets
+matplotlib
+ipykernel
