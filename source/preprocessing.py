@@ -12,7 +12,7 @@ IMG_SIZE = 256
 BATCH_SIZE = 32
 NUM_WORKERS = 2
 
-PROJECT_DIR = Path(__file__).resolve().parent
+PROJECT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_DIR / "Data"
 TRAIN_DIR = DATA_DIR / "data"
 TEST_DIR = DATA_DIR / "test"

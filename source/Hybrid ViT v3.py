@@ -12,25 +12,46 @@ from torch.utils.data import DataLoader
 from torchvision import transforms
 from sklearn.model_selection import StratifiedKFold
 
-from preprocessing import (
-    BATCH_SIZE,
-    CLASSES,
-    IMG_SIZE,
-    NUM_WORKERS,
-    PROJECT_DIR,
-    SEED,
-    TRAIN_DIR,
-    OverheadDataset,
-    class_to_idx,
-    create_data_loaders,
-    create_loader,
-    dataset_mean,
-    dataset_std,
-    labels_df,
-    test_df,
-    train_df,
-    val_transform,
-)
+if __package__:
+    from .preprocessing import (
+        BATCH_SIZE,
+        CLASSES,
+        IMG_SIZE,
+        NUM_WORKERS,
+        PROJECT_DIR,
+        SEED,
+        TRAIN_DIR,
+        OverheadDataset,
+        class_to_idx,
+        create_data_loaders,
+        create_loader,
+        dataset_mean,
+        dataset_std,
+        labels_df,
+        test_df,
+        train_df,
+        val_transform,
+    )
+else:
+    from preprocessing import (
+        BATCH_SIZE,
+        CLASSES,
+        IMG_SIZE,
+        NUM_WORKERS,
+        PROJECT_DIR,
+        SEED,
+        TRAIN_DIR,
+        OverheadDataset,
+        class_to_idx,
+        create_data_loaders,
+        create_loader,
+        dataset_mean,
+        dataset_std,
+        labels_df,
+        test_df,
+        train_df,
+        val_transform,
+    )
 
 # --------------------------------------------------------------------------
 # Reproducibility and device

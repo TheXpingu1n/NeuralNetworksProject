@@ -8,11 +8,11 @@ The models predict one of 11 scene classes: `river`, `dense_residential`, `farml
 
 | File or directory | Purpose |
 | --- | --- |
-| [`preprocessing.py`](./preprocessing.py) | Shared dataset paths, class mappings, train/validation split, normalization, image dataset, and data-loader helpers |
-| [`CNN1.py`](./CNN1.py) | CNN1 training and inference |
-| [`SceneNetCode.py`](./SceneNetCode.py) | SceneNet residual CNN training, inference, and submission generation |
-| [`MSRFNetCode.py`](./MSRFNetCode.py) | MSRFNet v2 training and v3 model-soup/calibration workflows |
-| [`Hybrid ViT v3.py`](<./Hybrid ViT v3.py>) | Hybrid Vision Transformer v3 training, inference, and optional five-fold training |
+| [`source/preprocessing.py`](./source/preprocessing.py) | Shared dataset paths, class mappings, train/validation split, normalization, image dataset, and data-loader helpers |
+| [`source/CNN1.py`](./source/CNN1.py) | CNN1 training and inference |
+| [`source/SceneNetCode.py`](./source/SceneNetCode.py) | SceneNet residual CNN training, inference, and submission generation |
+| [`source/MSRFNetCode.py`](./source/MSRFNetCode.py) | MSRFNet v2 training and v3 model-soup/calibration workflows |
+| [`source/Hybrid ViT v3.py`](<./source/Hybrid ViT v3.py>) | Hybrid Vision Transformer v3 training, inference, and optional five-fold training |
 | [`Data/`](./Data/) | Training/test images and CSV metadata |
 | [`Model_Weights/`](./Model_Weights/) | Model checkpoints and saved probability arrays |
 | [`Models Diagrams/`](<./Models Diagrams/>) | Architecture and workflow illustrations grouped by model |
@@ -23,15 +23,16 @@ The models predict one of 11 scene classes: `river`, `dense_residential`, `farml
 
 ```text
 NeuralNetworksProject/
-├── CNN1.py
-├── SceneNetCode.py
-├── MSRFNetCode.py
-├── Hybrid ViT v3.py
-├── preprocessing.py
+├── source/
+│   ├── __init__.py
+│   ├── CNN1.py
+│   ├── SceneNetCode.py
+│   ├── MSRFNetCode.py
+│   ├── Hybrid ViT v3.py
+│   └── preprocessing.py
 ├── requirements.txt
 ├── README.md
 ├── NN-Project.ipynb
-├── generate.py
 ├── Data/
 │   ├── data/
 │   ├── test/
@@ -53,7 +54,7 @@ NeuralNetworksProject/
     └── SceneNet Illustration/
 ```
 
-The four model scripts are standalone entry points. They import the shared preprocessing and use the local data and checkpoint folders. `NN-Project.ipynb` contains notebook experimentation; `generate.py` contains illustration-generation code. Dataset images, checkpoint files, and diagrams are kept in their respective folders rather than mixed with model source files.
+The four model scripts are standalone entry points under `source/`. They import the shared preprocessing module and use the local data and checkpoint folders. `NN-Project.ipynb` contains notebook experimentation. Dataset images, checkpoint files, and diagrams are kept in their respective folders rather than mixed with model source files.
 
 ## Illustrations
 
@@ -111,13 +112,13 @@ The scripts select CUDA when it is available and otherwise run on CPU. For a CUD
 Run a script from the repository root:
 
 ```bash
-python CNN1.py
-python SceneNetCode.py
-python MSRFNetCode.py
-python "Hybrid ViT v3.py"
+python source/CNN1.py
+python source/SceneNetCode.py
+python source/MSRFNetCode.py
+python "source/Hybrid ViT v3.py"
 ```
 
-Dataset paths are resolved relative to the project files, so the scripts do not depend on Kaggle paths or the current working directory. `preprocessing.py` is imported by all four model scripts and should remain alongside them in the repository root.
+Dataset paths are resolved relative to the repository, so the scripts do not depend on Kaggle paths or the current working directory. `source/preprocessing.py` is imported by all four model scripts and should remain alongside them in `source/`.
 
 ### Default behavior and checkpoints
 
@@ -125,18 +126,18 @@ The scripts default to inference using the corresponding local checkpoint. Train
 
 | Script | Default checkpoint | Default outputs |
 | --- | --- | --- |
-| `CNN1.py` | `Model_Weights/CNN1/cnn1_best.pth` | Validation and test probability arrays in `Model_Weights/CNN1/` |
-| `SceneNetCode.py` | `Model_Weights/SceneNet/scenenet_best.pth` | Validation/test probability arrays in `Model_Weights/SceneNet/` and `submission_scenenet.csv` in the repository root |
-| `MSRFNetCode.py` | `Model_Weights/msrfnet versions/v3/msrfnet_v2_soup_256.pth` | Calibrated probability arrays under the v3 weights folder and `submission_msrfnet_calibrated.csv` in the repository root |
-| `Hybrid ViT v3.py` | `Model_Weights/ViT/vit_v3_hybrid_best.pth` | Validation and test probability arrays in `Model_Weights/ViT/` |
+| `source/CNN1.py` | `Model_Weights/CNN1/cnn1_best.pth` | Validation and test probability arrays in `Model_Weights/CNN1/` |
+| `source/SceneNetCode.py` | `Model_Weights/SceneNet/scenenet_best.pth` | Validation/test probability arrays in `Model_Weights/SceneNet/` and `submission_scenenet.csv` in the repository root |
+| `source/MSRFNetCode.py` | `Model_Weights/msrfnet versions/v3/msrfnet_v2_soup_256.pth` | Calibrated probability arrays under the v3 weights folder and `submission_msrfnet_calibrated.csv` in the repository root |
+| `source/Hybrid ViT v3.py` | `Model_Weights/ViT/vit_v3_hybrid_best.pth` | Validation and test probability arrays in `Model_Weights/ViT/` |
 
 If a required checkpoint is missing, the script reports its expected path. Inference processes the full validation and test sets and may take some time, particularly on CPU.
 
-To train a model, edit its training flag in the corresponding script. For example, `RUN_TRAINING_CNN1` in `CNN1.py`, `RUN_TRAINING_SCENENET` in `SceneNetCode.py`, and `RUN_VIT_V3_TRAINING` in `Hybrid ViT v3.py`. MSRFNet has separate flags for base training, evaluation, the model-soup training pipeline, and calibrated inference. The Hybrid ViT five-fold workflow is controlled separately by `RUN_VIT_V3_5FOLD`.
+To train a model, edit its training flag in the corresponding script. For example, `RUN_TRAINING_CNN1` in `source/CNN1.py`, `RUN_TRAINING_SCENENET` in `source/SceneNetCode.py`, and `RUN_VIT_V3_TRAINING` in `source/Hybrid ViT v3.py`. MSRFNet has separate flags for base training, evaluation, the model-soup training pipeline, and calibrated inference. The Hybrid ViT five-fold workflow is controlled separately by `RUN_VIT_V3_5FOLD`.
 
 ## Shared preprocessing API
 
-`preprocessing.py` is the single source of truth for:
+`source/preprocessing.py` is the single source of truth for:
 
 - Project-relative dataset paths and required-file checks
 - Class names and label/index mappings

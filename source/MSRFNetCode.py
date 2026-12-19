@@ -20,21 +20,38 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from preprocessing import (
-    CLASSES,
-    DATA_DIR,
-    IMG_SIZE,
-    PROJECT_DIR,
-    SEED,
-    class_to_idx,
-    create_data_loaders,
-    dataset_mean,
-    dataset_std,
-    idx_to_class,
-    test_df,
-    train_df,
-    val_df,
-)
+if __package__:
+    from .preprocessing import (
+        CLASSES,
+        DATA_DIR,
+        IMG_SIZE,
+        PROJECT_DIR,
+        SEED,
+        class_to_idx,
+        create_data_loaders,
+        dataset_mean,
+        dataset_std,
+        idx_to_class,
+        test_df,
+        train_df,
+        val_df,
+    )
+else:
+    from preprocessing import (
+        CLASSES,
+        DATA_DIR,
+        IMG_SIZE,
+        PROJECT_DIR,
+        SEED,
+        class_to_idx,
+        create_data_loaders,
+        dataset_mean,
+        dataset_std,
+        idx_to_class,
+        test_df,
+        train_df,
+        val_df,
+    )
 
 random.seed(SEED)
 np.random.seed(SEED)

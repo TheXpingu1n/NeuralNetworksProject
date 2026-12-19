@@ -8,24 +8,44 @@ import torch
 import torch.nn as nn
 from torchvision import transforms
 
-from preprocessing import (
-    BATCH_SIZE,
-    CLASSES,
-    IMG_SIZE,
-    NUM_WORKERS,
-    PROJECT_DIR,
-    SEED,
-    TEST_DIR,
-    TRAIN_DIR,
-    create_loader,
-    dataset_mean,
-    dataset_std,
-    idx_to_class,
-    test_df,
-    train_df,
-    val_df,
-    val_transform,
-)
+if __package__:
+    from .preprocessing import (
+        BATCH_SIZE,
+        CLASSES,
+        IMG_SIZE,
+        NUM_WORKERS,
+        PROJECT_DIR,
+        SEED,
+        TEST_DIR,
+        TRAIN_DIR,
+        create_loader,
+        dataset_mean,
+        dataset_std,
+        idx_to_class,
+        test_df,
+        train_df,
+        val_df,
+        val_transform,
+    )
+else:
+    from preprocessing import (
+        BATCH_SIZE,
+        CLASSES,
+        IMG_SIZE,
+        NUM_WORKERS,
+        PROJECT_DIR,
+        SEED,
+        TEST_DIR,
+        TRAIN_DIR,
+        create_loader,
+        dataset_mean,
+        dataset_std,
+        idx_to_class,
+        test_df,
+        train_df,
+        val_df,
+        val_transform,
+    )
 
 random.seed(SEED)
 np.random.seed(SEED)

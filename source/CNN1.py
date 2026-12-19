@@ -9,21 +9,38 @@ import torch.nn as nn
 from torchvision import transforms
 from tqdm import tqdm
 
-from preprocessing import (
-    BATCH_SIZE,
-    CLASSES,
-    IMG_SIZE,
-    NUM_WORKERS,
-    PROJECT_DIR,
-    SEED,
-    TRAIN_DIR,
-    create_data_loaders,
-    create_loader,
-    dataset_mean,
-    dataset_std,
-    train_df,
-    val_transform,
-)
+if __package__:
+    from .preprocessing import (
+        BATCH_SIZE,
+        CLASSES,
+        IMG_SIZE,
+        NUM_WORKERS,
+        PROJECT_DIR,
+        SEED,
+        TRAIN_DIR,
+        create_data_loaders,
+        create_loader,
+        dataset_mean,
+        dataset_std,
+        train_df,
+        val_transform,
+    )
+else:
+    from preprocessing import (
+        BATCH_SIZE,
+        CLASSES,
+        IMG_SIZE,
+        NUM_WORKERS,
+        PROJECT_DIR,
+        SEED,
+        TRAIN_DIR,
+        create_data_loaders,
+        create_loader,
+        dataset_mean,
+        dataset_std,
+        train_df,
+        val_transform,
+    )
 
 random.seed(SEED)
 np.random.seed(SEED)
