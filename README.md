@@ -15,6 +15,7 @@ Explore four model families, compare saved checkpoints, and run ensemble-ready i
 </p>
 
 <p>
+  <a href="#-data">Data</a> ·
   <a href="#-models">Models</a> ·
   <a href="#-quick-start">Quick start</a> ·
   <a href="#-inference">Inference</a> ·
@@ -52,6 +53,28 @@ The goal is to assign each image to one of 11 overhead-scene categories. Model-s
 | `beach` | `parking_lot` | `baseball_field` | **11 classes total** |
 
 The class-to-index mapping is defined centrally in [`source/preprocessing.py`](source/preprocessing.py).
+
+## 📦 Data
+
+The project uses a local overhead-image dataset containing labeled training images and a separate test set. The dataset is not included in this repository.
+
+| Item | Location | Purpose |
+| --- | --- | --- |
+| Training images | `Data/data/` | Labeled overhead scenes |
+| Test images | `Data/test/` | Images to classify |
+| Training labels | `Data/labels.csv` | `image_id,label` rows |
+| Test index | `Data/test.csv` | Test `image_id` rows |
+| Submission example | `Data/sample_submission.csv` | Expected submission format |
+
+The shared preprocessing pipeline:
+
+- Opens each image as RGB.
+- Resizes every image to **256 × 256** pixels.
+- Uses a stratified **80/20** train-validation split with seed **42**.
+- Resolves image filenames from `image_id`, adding `.jpg` when needed.
+- Applies dataset-specific mean and standard deviation normalization during validation and test inference.
+
+Place the dataset files under `Data/` using the layout shown in [Quick start](#-quick-start) before running a model.
 
 ## 🚀 Quick start
 
