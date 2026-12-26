@@ -1,44 +1,60 @@
 # Neural Networks Project
 
-This project trains and evaluates image-classification models on overhead scene imagery. It includes four standalone model scripts, a shared preprocessing module, the local dataset, saved model weights, and a notebook with earlier experimentation.
+A collection of convolutional, hybrid Vision Transformer, residual, and multiscale neural-network experiments for **top-view scene classification**. The project was developed for the *Neural Networks & Deep Learning* course at FCIS-ASU.
 
-The models predict one of 11 scene classes: `river`, `dense_residential`, `farmland`, `medium_residential`, `sparse_residential`, `storage_tanks`, `forest`, `harbor`, `beach`, `parking_lot`, or `baseball_field`.
+The models classify overhead imagery into 11 scene categories using shared preprocessing, saved checkpoints, and model-specific training and test-time augmentation pipelines.
 
-## Repository contents
+## Highlights
 
-| File or directory | Purpose |
-| --- | --- |
-| [`source/preprocessing.py`](./source/preprocessing.py) | Shared dataset paths, class mappings, train/validation split, normalization, image dataset, and data-loader helpers |
-| [`source/CNN1.py`](./source/CNN1.py) | CNN1 training and inference |
-| [`source/SceneNetCode.py`](./source/SceneNetCode.py) | SceneNet residual CNN training, inference, and submission generation |
-| [`source/MSRFNetCode.py`](./source/MSRFNetCode.py) | MSRFNet v2 training and v3 model-soup/calibration workflows |
-| [`source/Hybrid ViT v3.py`](<./source/Hybrid ViT v3.py>) | Hybrid Vision Transformer v3 training, inference, and optional five-fold training |
-| [`Data/`](./Data/) | Training/test images and CSV metadata |
-| [`Model_Weights/`](./Model_Weights/) | Model checkpoints and saved probability arrays |
-| [`Models Diagrams/`](<./Models Diagrams/>) | Architecture and workflow illustrations grouped by model |
-| [`requirements.txt`](./requirements.txt) | Python package dependencies |
-| [`NN-Project.ipynb`](./NN-Project.ipynb) | Notebook-based experimentation |
+- Four standalone model implementations
+- Shared, reproducible 80/20 stratified train-validation split
+- 256 x 256 RGB image preprocessing
+- Model checkpoints and saved probability arrays
+- Test-time augmentation and ensemble-ready inference utilities
+- Architecture diagrams and project reports
+- Standalone live and external-dataset inference tools
 
-## Repository hierarchy
+## Class labels
+
+| Index | Label |
+| ---: | --- |
+| 0 | `river` |
+| 1 | `dense_residential` |
+| 2 | `farmland` |
+| 3 | `medium_residential` |
+| 4 | `sparse_residential` |
+| 5 | `storage_tanks` |
+| 6 | `forest` |
+| 7 | `harbor` |
+| 8 | `beach` |
+| 9 | `parking_lot` |
+| 10 | `baseball_field` |
+
+## Model overview
+
+| Model | Implementation | Approach |
+| --- | --- | --- |
+| CNN1 | [`source/CNN1.py`](source/CNN1.py) | Compact convolutional baseline with batch normalization, pooling, dropout, and a fully connected classifier |
+| SceneNet | [`source/SceneNetCode.py`](source/SceneNetCode.py) | Residual CNN with stem, residual blocks, global pooling, test-time augmentation, and submission generation |
+| MSRFNet | [`source/MSRFNetCode.py`](source/MSRFNetCode.py) | Multiscale residual fusion network with multiscale feature extraction, model-soup checkpoints, TTA, and calibrated inference |
+| Hybrid ViT v3 | [`source/Hybrid ViT v3.py`](<source/Hybrid ViT v3.py>) | Hybrid residual convolution and Vision Transformer architecture with patch embedding, encoder blocks, TTA, and optional five-fold training |
+
+## Repository structure
 
 ```text
 NeuralNetworksProject/
 ├── source/
-│   ├── __init__.py
 │   ├── CNN1.py
 │   ├── SceneNetCode.py
 │   ├── MSRFNetCode.py
 │   ├── Hybrid ViT v3.py
-│   └── preprocessing.py
-├── requirements.txt
-├── README.md
-├── NN-Project.ipynb
-├── Data/
-│   ├── data/
-│   ├── test/
-│   ├── labels.csv
-│   ├── test.csv
-│   └── sample_submission.csv
+│   ├── preprocessing.py
+│   ├── infer_all.py
+│   └── __init__.py
+├── Inference_Test/
+│   ├── live_infer.py
+│   ├── models.py
+│   └── prepare_ucmerced.py
 ├── Model_Weights/
 │   ├── CNN1/
 │   ├── SceneNet/
@@ -46,30 +62,26 @@ NeuralNetworksProject/
 │   └── msrfnet versions/
 │       ├── v1/
 │       ├── v2/
-│       └── v3/
-└── Models Diagrams/
-    ├── CNN1 Illustrations/
-    ├── Hybrid ViT v3 (without finetuning) Illustration/
-    ├── MSRFNet Illustration/
-    └── SceneNet Illustration/
+│       ├── v3/
+│       └── v4/
+├── Models Diagrams/
+│   ├── CNN1 Illustrations/
+│   ├── SceneNet Illustration/
+│   ├── MSRFNet Illustration/
+│   └── Hybrid ViT v3 (without finetuning) Illustration/
+├── external_test_ucmerced/
+├── submissions/
+├── NN-Project.ipynb
+├── NN-Report-MSRFnet&CNN1.pdf
+├── NN-Report-SceneNet.pdf
+├── NN-Report-ViT.pdf
+├── requirements.txt
+└── README.md
 ```
-
-The four model scripts are standalone entry points under `source/`. They import the shared preprocessing module and use the local data and checkpoint folders. `NN-Project.ipynb` contains notebook experimentation. Dataset images, checkpoint files, and diagrams are kept in their respective folders rather than mixed with model source files.
-
-## Illustrations
-
-Model diagrams are collected in [`Models Diagrams/`](<./Models Diagrams/>) and separated by architecture:
-
-- [`CNN1 Illustrations/`](<./Models Diagrams/CNN1 Illustrations/>) shows the full CNN1 architecture and details of its convolution blocks, pooling, flattening, and classification head.
-- [`Hybrid ViT v3 (without finetuning) Illustration/`](<./Models Diagrams/Hybrid ViT v3 (without finetuning) Illustration/>) covers the ViT v3 architecture and its residual, patch-embedding, attention, encoder, and classification components.
-- [`MSRFNet Illustration/`](<./Models Diagrams/MSRFNet Illustration/>) includes the overall architecture, stem, residual stages, multiscale neck, classifier, and v2/v3 training and inference workflows. It also contains an [interactive architecture and defense-study explorer](<./Models Diagrams/MSRFNet Illustration/msrfnet_architecture_defense_explorer (1).html>).
-- [`SceneNet Illustration/`](<./Models Diagrams/SceneNet Illustration/>) illustrates the SceneNet architecture, stem, residual blocks, classifier head, and training/TTA pipeline.
-
-Most architecture diagrams are SVG files; the illustration folders also contain PNG previews.
 
 ## Dataset layout
 
-The scripts expect the data to be laid out as follows:
+The training scripts use project-relative paths and expect the following local dataset structure:
 
 ```text
 Data/
@@ -77,39 +89,50 @@ Data/
 ├── test/                 # Test images
 ├── labels.csv            # image_id,label
 ├── test.csv              # image_id
-└── sample_submission.csv # Example submission format
+└── sample_submission.csv # Kaggle-compatible submission example
 ```
 
-Image filenames are formed from `image_id` with a `.jpg` suffix when the ID does not already include one. The shared preprocessing module checks that the folders and CSV files exist before loading the dataset.
+The `Data/` directory is ignored by Git and is not included in this repository. Supply the dataset locally in the layout above before running training or the repository-specific inference scripts.
 
-By default, the labeled data is split into training and validation sets using a stratified 80/20 split with seed `42`. Images are resized to 256 × 256 and normalized with shared dataset statistics. Each model retains its own training-time augmentation; validation and test preprocessing is shared.
+`source/preprocessing.py` handles:
+
+- Required-path validation
+- Image ID-to-filename resolution (`.jpg` is appended when needed)
+- Class-name and label-index mappings
+- Dataset statistics
+- A stratified 80/20 train-validation split with seed `42`
+- Resize to 256 x 256
+- RGB conversion and dataset normalization
+- Shared train, validation, test, and data-loader utilities
 
 ## Setup
 
-Use a Python environment with compatible PyTorch and torchvision versions, then install the project dependencies:
+Python 3.10 or newer is recommended. A CUDA-enabled environment can accelerate training and inference, but CPU execution is also supported.
 
 ```bash
+git clone https://github.com/TheXpingu1n/NeuralNetworksProject.git
+cd NeuralNetworksProject
+
 python -m venv .venv
-```
-
-Activate the virtual environment and install requirements:
-
-```bash
-# Linux or macOS
 source .venv/bin/activate
-
-# Windows PowerShell
-# .venv\Scripts\Activate.ps1
 
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-The scripts select CUDA when it is available and otherwise run on CPU. For a CUDA-specific PyTorch setup, install a PyTorch/torchvision build compatible with the local CUDA environment.
+Windows PowerShell:
 
-## Running a model
+```powershell
+.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
 
-Run a script from the repository root:
+For GPU support, install a PyTorch and torchvision build that matches your local CUDA or ROCm environment.
+
+## Running individual models
+
+Run scripts from the repository root:
 
 ```bash
 python source/CNN1.py
@@ -118,32 +141,130 @@ python source/MSRFNetCode.py
 python "source/Hybrid ViT v3.py"
 ```
 
-Dataset paths are resolved relative to the repository, so the scripts do not depend on Kaggle paths or the current working directory. `source/preprocessing.py` is imported by all four model scripts and should remain alongside them in `source/`.
+Each script:
 
-### Default behavior and checkpoints
+- Resolves paths relative to the repository
+- Uses the shared preprocessing module
+- Defaults to inference when a compatible checkpoint is present
+- Allows training to be enabled with Boolean flags near the end of the file
+- Saves validation/test probabilities where the corresponding model weights are stored
 
-The scripts default to inference using the corresponding local checkpoint. Training and cross-validation are controlled by Boolean flags near the bottom of each script.
+### Training and inference controls
 
-| Script | Default checkpoint | Default outputs |
+| Script | Default behavior | Opt-in training flag |
 | --- | --- | --- |
-| `source/CNN1.py` | `Model_Weights/CNN1/cnn1_best.pth` | Validation and test probability arrays in `Model_Weights/CNN1/` |
-| `source/SceneNetCode.py` | `Model_Weights/SceneNet/scenenet_best.pth` | Validation/test probability arrays in `Model_Weights/SceneNet/` and `submission_scenenet.csv` in the repository root |
-| `source/MSRFNetCode.py` | `Model_Weights/msrfnet versions/v3/msrfnet_v2_soup_256.pth` | Calibrated probability arrays under the v3 weights folder and `submission_msrfnet_calibrated.csv` in the repository root |
-| `source/Hybrid ViT v3.py` | `Model_Weights/ViT/vit_v3_hybrid_best.pth` | Validation and test probability arrays in `Model_Weights/ViT/` |
+| CNN1 | Runs inference with `cnn1_best.pth` | `RUN_TRAINING_CNN1 = True` |
+| SceneNet | Runs inference with `scenenet_best.pth` | `RUN_TRAINING_SCENENET = True` |
+| Hybrid ViT v3 | Runs inference with `vit_v3_hybrid_best.pth` | `RUN_VIT_V3_TRAINING = True` |
+| Hybrid ViT v3 | Five-fold workflow is disabled | `RUN_VIT_V3_5FOLD = True` |
+| MSRFNet | Runs calibrated v3 inference | `RUN_MODEL_SOUP_PIPELINE = True` or `RUN_CALIBRATED_INFERENCE = True` |
+| MSRFNet | Base training and 8-view evaluation are disabled | `RUN_BASE_TRAINING = True` or `RUN_8X_EVALUATION = True` |
 
-If a required checkpoint is missing, the script reports its expected path. Inference processes the full validation and test sets and may take some time, particularly on CPU.
+Set the relevant flag in the script, not in the preprocessing module. Each script checks for required checkpoints before inference and reports the expected path when a file is missing.
 
-To train a model, edit its training flag in the corresponding script. For example, `RUN_TRAINING_CNN1` in `source/CNN1.py`, `RUN_TRAINING_SCENENET` in `source/SceneNetCode.py`, and `RUN_VIT_V3_TRAINING` in `source/Hybrid ViT v3.py`. MSRFNet has separate flags for base training, evaluation, the model-soup training pipeline, and calibrated inference. The Hybrid ViT five-fold workflow is controlled separately by `RUN_VIT_V3_5FOLD`.
+## Batch checkpoint inference
 
-## Shared preprocessing API
+[`source/infer_all.py`](source/infer_all.py) recursively scans `Model_Weights/`, identifies supported checkpoints by folder/name hints, loads compatible state dictionaries, and writes per-model predictions plus an optional log-ensemble prediction.
 
-`source/preprocessing.py` is the single source of truth for:
+```bash
+python source/infer_all.py \
+  --input Data/test \
+  --weights-dir Model_Weights \
+  --output-csv all_model_predictions.csv
+```
 
-- Project-relative dataset paths and required-file checks
-- Class names and label/index mappings
-- Reading `labels.csv` and `test.csv`
-- The reproducible stratified train/validation split
-- Image loading, resizing, normalization, and validation/test transforms
-- Standard and model-configurable data-loader creation
+Evaluate against labeled images:
 
-Model scripts import these shared definitions and provide their own training augmentations and model-specific workflows.
+```bash
+python source/infer_all.py \
+  --input Data/test \
+  --weights-dir Model_Weights \
+  --labels-csv Data/labels.csv \
+  --output-csv all_model_predictions.csv
+```
+
+Use `--batch-size` to control processing batch size. The utility runs on CPU when loading the discovered models and skips checkpoints that cannot be matched or loaded.
+
+## Live multi-model inference
+
+[`Inference_Test/live_infer.py`](Inference_Test/live_infer.py) supports custom weighted log-ensemble inference for a single image or directory. It uses eight-view TTA: four rotations and a horizontal flip of each rotation.
+
+```bash
+cd Inference_Test
+python live_infer.py \
+  --input ../Data/test \
+  --weights \
+    cnn1:cnn1:../Model_Weights/CNN1/cnn1_best.pth:1 \
+    scenenet:scenenet:../Model_Weights/SceneNet/scenenet_best.pth:1 \
+  --output-csv live_predictions.csv
+```
+
+Weight specifications use:
+
+```text
+name:architecture:checkpoint[:weight]
+```
+
+Supported architecture values are `cnn1`, `scenenet`, `msrfnet`, and `vit_v3`.
+
+## External UC Merced preparation
+
+[`Inference_Test/prepare_ucmerced.py`](Inference_Test/prepare_ucmerced.py) prepares the external UC Merced test set for this project's label space. The prepared assets and labels are stored under [`external_test_ucmerced/`](external_test_ucmerced/).
+
+The live inference script can evaluate prepared images when `--labels-csv` is supplied:
+
+```bash
+cd Inference_Test
+python live_infer.py \
+  --input ../external_test_ucmerced/images \
+  --weights \
+    cnn1:cnn1:../Model_Weights/CNN1/cnn1_best.pth:1 \
+  --labels-csv ../external_test_ucmerced/labels.csv \
+  --output-csv ucmerced_predictions.csv
+```
+
+## Outputs
+
+| Artifact | Location |
+| --- | --- |
+| CNN1 validation/test probabilities | `Model_Weights/CNN1/` |
+| SceneNet validation/test probabilities | `Model_Weights/SceneNet/` |
+| Hybrid ViT validation/test probabilities | `Model_Weights/ViT/` |
+| MSRFNet v2/v3/v4 probability arrays | Corresponding `Model_Weights/msrfnet versions/` directory |
+| SceneNet Kaggle-style submission | Repository root: `submission_scenenet.csv` |
+| MSRFNet calibrated submission | Repository root: `submission_msrfnet_calibrated.csv` |
+| Additional submission experiments | [`submissions/`](submissions/) |
+| Live and batch predictions | Paths selected with the inference command |
+
+## Architecture illustrations
+
+Architecture diagrams are provided as SVG files and PNG previews:
+
+- [`CNN1 Illustrations/`](<Models Diagrams/CNN1 Illustrations/>)
+- [`SceneNet Illustration/`](<Models Diagrams/SceneNet Illustration/>)
+- [`MSRFNet Illustration/`](<Models Diagrams/MSRFNet Illustration/>)
+- [`Hybrid ViT v3 (without finetuning) Illustration/`](<Models Diagrams/Hybrid ViT v3 (without finetuning) Illustration/>)
+
+The MSRFNet folder also contains an [interactive architecture and defense-study explorer](<Models Diagrams/MSRFNet Illustration/msrfnet_architecture_defense_explorer (1).html>) that can be opened in a web browser.
+
+## Project reports
+
+- [`NN-Report-MSRFnet&CNN1.pdf`](NN-Report-MSRFnet%26CNN1.pdf)
+- [`NN-Report-SceneNet.pdf`](NN-Report-SceneNet.pdf)
+- [`NN-Report-ViT.pdf`](NN-Report-ViT.pdf)
+
+The notebook [`NN-Project.ipynb`](NN-Project.ipynb) contains earlier experimentation and result development.
+
+## Reproducibility
+
+- The shared split is seeded with `42`.
+- Validation and test images are resized to 256 x 256.
+- Validation/test preprocessing uses the fixed dataset mean and standard deviation:
+  - Mean: `[0.355286, 0.375926, 0.331709]`
+  - Standard deviation: `[0.196077, 0.179657, 0.178323]`
+- Each model defines its own training augmentations.
+- Saved checkpoints and probability arrays are included to reproduce inference and ensemble workflows.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
